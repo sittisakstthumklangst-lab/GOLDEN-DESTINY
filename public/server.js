@@ -69,7 +69,9 @@ const GAME = path.join(__dirname, 'index.html');
 function page(req, res) {
   fs.readFile(GAME, 'utf8', (err, html) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Put the game file next to server.js as index.html'); }
-    const origin = (req.headers['x-forwarded-proto'] || 'http') + '://' + req.headers.host;
+    const first = v => String(v || '').split(',')[0].trim();       // proxies may send "https,http" / "a.com,b.com"
+    const proto = /^https?$/.test(first(req.headers['x-forwarded-proto'])) ? first(req.headers['x-forwarded-proto']) : 'http';
+    const origin = proto + '://' + (first(req.headers['x-forwarded-host']) || req.headers.host);
     html = html.replace('<head>', '<head><script>window.GD_SERVER=' + JSON.stringify(origin) + '</script>');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); res.end(html);
   });
