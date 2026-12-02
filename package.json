@@ -1,17 +1,15 @@
+
 {
   "name": "golden-destiny-2d-server",
   "version": "1.0.0",
-  "description": "Auth, cloud save and multiplayer room server for Golden Destiny 2D",
   "main": "server.js",
-  "private": true,
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
-  },
-  "engines": {
-    "node": ">=18"
+    "start": "node server.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
