@@ -5247,7 +5247,7 @@ const CF=['Spring','Berry','Spin','Jacket','Kilo','Chop','Bomb','Wax','Smoke','S
 CF.forEach(f=>FRU[f]&&FRU[f].sk.forEach(s=>CC.add(s[5])));
 ['#ff9ec0','#e8508a','#7fd4ff','#d9a066','#9fb0a0','#fcb'].forEach(c=>CC.add(c));
 const SG=['#f4f6fa','#dde1e8','#c3c9d3','#aab2bd','#eceff4'];FRU.Spring.sk.forEach((s,i)=>s[5]=SG[i]);SG.forEach(c=>CC.add(c));
-const on=()=>!!(P&&S&&P.fm&&S.fruit&&CF.includes(S.fruit)),q=v=>Math.round(v/4)*4,add=(m,fn)=>V.push({t:0,m,fn});
+let GHC=null;const on=()=>!!(P&&S&&P.fm&&S.fruit&&CF.includes(S.fruit)),q=v=>Math.round(v/4)*4,add=(m,fn)=>V.push({t:0,m,fn,gp:GHC});
 const PL={Spring:['#ffffff','#dfe3ea','#a3abb8','#5d6574'],Spin:['#f2ffff','#a8e6ff','#4fb4ee','#1d5a96'],Jacket:['#ffe9c0','#e8b878','#c0803c','#5a3416'],Kilo:['#eef7ee','#b8c8b8','#7f8f81','#2e382f'],Chop:['#ffffff','#ffcca8','#e08e5c','#6a3418']};
 const h2=c=>{c=c.replace('#','');if(c.length==3)c=c.replace(/./g,'$&$&');return[0,2,4].map(i=>parseInt(c.substr(i,2),16))};
 const mx=(a,b,t)=>{const A=h2(a),B=h2(b);return'#'+A.map((v,i)=>('0'+Math.round(v+(B[i]-v)*t).toString(16)).slice(-2)).join('')};
@@ -5341,8 +5341,8 @@ const _u=upd;upd=function(dt){const r=_u.apply(this,arguments);try{V.forEach(e=>
  if(on()){const f=S.fruit;for(let i=FX.length-1;i>=0;i--){const o=FX[i];if(CC.has(o.col)&&(o.k=='sl'||o.k=='ring'||o.k=='tg'||o.k=='trail'||(o.k=='beam'&&RG[f]&&RG[f].beam))){FX.splice(i,1);conv(f,o)}}}}catch(e){if(!w0++)console.warn('CVX tick',e)}return r};
 const _d=draw;draw=function(){let ch=0,pp,pf;if(mode=='play'&&P&&S){pp=P.pose;pf=P.fly;if(hid()){P.pose=null;ch=1}if(on()&&'Spin Bubble Smoke'.includes(S.fruit)&&P.fly>0){P.fly=0;ch=1}}
  let r;try{r=_d.apply(this,arguments)}finally{if(ch){P.pose=pp;P.fly=pf}}
- if(mode=='play'&&P&&S)try{X.save();X.imageSmoothingEnabled=false;if(on())PR.forEach(prj);V.forEach(e=>{try{e.fn(e.t/e.m,e)}catch(er){if(window.CVDBG)throw er}X.globalAlpha=1});if(BB)bd();X.restore()}catch(e){X.restore();if(!w0++)console.warn('CVX draw',e)}return r};
-window.CVX={berry,imp,sl,trl,tgc,cs,prj,V:()=>V,px,ln,sph,blk,coil,vort,gr,mk,thread,add,PL,q,RG,lk:()=>lk,hx:f=>{HX=f},on};
+ if(mode=='play'&&P&&S)try{X.save();X.imageSmoothingEnabled=false;if(on())PR.forEach(prj);V.forEach(e=>{try{if(e.gp){const sp=P,sf=S.fruit;P=e.gp.P;S.fruit=e.gp.f;try{e.fn(e.t/e.m,e)}finally{P=sp;S.fruit=sf}}else e.fn(e.t/e.m,e)}catch(er){if(window.CVDBG)throw er}X.globalAlpha=1});if(BB)bd();X.restore()}catch(e){X.restore();if(!w0++)console.warn('CVX draw',e)}return r};
+window.CVX={berry,imp,sl,trl,tgc,cs,prj,V:()=>V,px,ln,sph,blk,coil,vort,gr,mk,thread,add,PL,q,RG,lk:()=>lk,hx:f=>{HX=f},on,CF,ghost:(g,fn)=>{const o=GHC;GHC=g;try{fn()}finally{GHC=o}}};
 }catch(e){console.warn('Common fruit VFX disabled',e)}})();
 
 /* ===== UNCOMMON FRUITS v46: pixel-art skill VFX (Wax, Bubble, Smoke, Bomb, Spike, Dark) ===== */
@@ -13021,7 +13021,7 @@ cast=function(sk,i){
    n:String(n).slice(0,40),c:colOk(sk[5]),k:String(sk[1]||'').slice(0,2),m:+(+sk[2]||1).toFixed(2),
    st:String(sk[6]||'').slice(0,8),cnt:(+sk[7]||0)|0,th:thOk(typeof CT==='string'?CT:'wind'),
    bs:(Q.length>q0||PR.length>p0||FX.length>f0)?1:0,
-   src:String((P.fm&&S.fruit)?S.fruit:S.wp).slice(0,32),
+   src:String((P.fm&&S.fruit)?S.fruit:S.wp).slice(0,32),fm:(P.fm&&S.fruit)?1:0,
    x:Math.round(P.x),y:Math.round(P.y),d:P.dir<0?-1:1,sd:(Math.random()*1e6)|0,at:Date.now()}))
  }catch(e){if(!warn++)console.warn('SkillSync send',e)}
  return r};
@@ -13029,17 +13029,26 @@ cast=function(sk,i){
 /* ---------- mirror (render-only) ---------- */
 const later=(s,f)=>{if(SC.length<80)SC.push({t:performance.now()+s*1000,f})};
 const fx=o=>{if(MX.length>=90)MX.shift();o.m=o.t;MX.push(o);return o};
+/* the caster stand-in the VFX engine reads as 'P': position / facing / flight follow the remote avatar live */
+function gpOf(pl,x0,y0){const own={cd:{},pose:null,ac:0,en:1e9,stun:0,hp:100,mhp:100,vx:0,vy:0,inv:0},real=P;
+ return new Proxy(own,{get:(t,k)=>k==='x'?(pl.seen?pl.x:x0):k==='y'?(pl.seen?pl.y:y0):k==='dir'?(pl.d<0?-1:1):k==='fm'?1:k==='fly'?(pl.fly?1:0):(k in t?t[k]:real[k])})}
 function mirror(m,pl){
  const nm=m.n,d=m.d<0?-1:1,col=colOk(m.c),th=thOk(m.th),st=String(m.st||'').slice(0,8),kk=String(m.k||''),
   x0=num(m.x,pl.x),y0=num(m.y,pl.y),cnt=num(m.cnt,1)|0,ax=x0+d*150;
  let s=(num(m.sd,1)|0)||1;const R=()=>{s=(s*1664525+1013904223)|0;return((s>>>0)%100000)/100000};   /* seeded random for scattered strikes */
  const PX=()=>pl.seen?pl.x:x0,PY=()=>pl.seen?pl.y:y0;
- const ring=(x,r,t)=>fx({k:'ring',x,r,t:t||.4,col,th}),
-  sl=()=>fx({k:'sl',x:PX()+d*40,y:PY(),d,t:.15,col}),
-  tg=(x,r,up)=>fx({k:'tg',x,r,t:.45,col,th,up}),
+ /* fruit skills: the newest pixel-art VFX engine (CVX v45-v50) draws them, run as the caster (P / S.fruit swapped while it draws) */
+ const fr=String(m.src||'').slice(0,32),cv=window.CVX,
+  useCV=!!(m.fm&&cv&&cv.CF&&cv.CF.includes(fr)&&typeof FRU!=='undefined'&&FRU[fr]),
+  GP=useCV?gpOf(pl,x0,y0):null,gh=useCV?{P:GP,f:fr}:null,
+  GC=fn=>{const sp=P,sf=S.fruit,ss=shk;P=GP;S.fruit=fr;try{cv.ghost(gh,fn)}catch(e){if(!warn++)console.warn('SkillSync CVX',e)}finally{P=sp;S.fruit=sf;shk=ss}};
+ const ring=(x,r,t)=>useCV?GC(()=>cv.imp(fr,x,r)):fx({k:'ring',x,r,t:t||.4,col,th}),
+  sl=()=>useCV?GC(()=>cv.sl(fr,{k:'sl',x:PX()+d*40,y:PY(),d,t:.15,m:.15,col})):fx({k:'sl',x:PX()+d*40,y:PY(),d,t:.15,col}),
+  tg=(x,r,up)=>useCV?GC(()=>cv.tgc(fr,{k:'tg',x,r,t:.45,m:.45,col,up})):fx({k:'tg',x,r,t:.45,col,th,up}),
+  trail=t=>useCV?GC(()=>cv.trl(fr,{k:'trail',x:x0,y:y0,d,t,m:t,col})):fx({k:'trail',x:x0,y:y0,d,t,col,th,pl}),
   gz=(x,r,up)=>{tg(x,r,up);later(.45,()=>{ring(x,r*1.2);burst(x,G-20,col,14)})},
   pj=(i,n,o)=>{o=o||{};if(PRM.length>=40)PRM.shift();const dr=o.dir||d;
-   PRM.push({x:PX()+dr*30,y:o.y||PY()-34+(n>2?(i-n/2)*14:0),vx:dr*(o.v||600),r:o.r||14,life:o.l||1.2,col,th,tor:o.tor,sg:dr})};
+   PRM.push({x:PX()+dr*30,y:o.y||PY()-34+(n>2?(i-n/2)*14:0),vx:dr*(o.v||600),vy:0,r:o.r||14,life:o.l||1.2,col,th,tor:o.tor,sg:dr,px:0,d:0,cvf:useCV?fr:null,gp:GP})};
  /* attack types 1-20 = the same table the game's run() uses (visual parts only) */
  const run=(c,k)=>{const n=k.n||0;
   if(c==1){const big=/Pierce|Bolt/.test(nm);for(let i=0;i<(n||1);i++)later(i*.12,()=>pj(i,n,{r:big?18:14}))}
@@ -13055,13 +13064,14 @@ function mirror(m,pl){
   else if(c==11){ring(ax,100);later(1.4,()=>ring(ax,110))}
   else if(c==12){for(let i=0;i<4;i++)later(i*.5,()=>ring(ax,110))}
   else if(c==13){const nn=n||1;for(let i=0;i<nn;i++)later(i*.25,()=>gz(nn==1?ax:x0+d*(100+R()*320),nn==1?90:i==nn-1?130:70))}
-  else if(c==14)fx({k:'trail',x:x0,y:y0,d,t:.3,col,th,pl});
-  else if(c==15){fx({k:'trail',x:x0,y:y0,d,t:.4,col,th,pl});[0,.12,.24].forEach(t=>later(t,sl))}
+  else if(c==14)trail(.3);
+  else if(c==15){trail(.4);[0,.12,.24].forEach(t=>later(t,sl))}
   else if(c==16)pj(0,0,{r:18,v:420,l:2.2});
   else if(c==17)(n==2?[d,-d]:[d]).forEach(dr=>pj(0,0,{dir:dr,y:G-26,r:30,v:430,l:1}));
   else if(c==18){ring(PX(),200);later(.2,()=>ring(PX(),120))}
-  else if(c==20){fx({k:'ring',x:PX(),r:80,t:.6,col,th});later(.6,()=>{[k.s,k.s2].forEach(q=>q&&q!=20&&run(q,{n:q==13?8:0}))})}};
+  else if(c==20){ring(PX(),80,.6);later(.6,()=>{[k.s,k.s2].forEach(q=>q&&q!=20&&run(q,{n:q==13?8:0}))})}};
  const plain=()=>{burst(x0+d*30,y0-34,col,14);burst(x0+d*30,y0-34,'#fff',5);fx({k:'ring',x:x0+d*30,r:70,t:.3,col,th:''});txt(x0,y0-96,nm.slice(0,24),col)};
+ if(useCV)GC(()=>cv.cs(fr,nm));                       /* the special per-skill effects the caster's cast hook adds */
  if(!m.bs)return plain();
  const at=AT[nm];
  if(at&&kk!=='F'&&kk!=='S'){run(at[0],{n:at[2],s:at[1],s2:at[3]});if(at[0]!=20&&[1,3,8,10,12,13,18,19].includes(at[1]))run(at[1],{n:at[1]==13?1:0});return}
@@ -13069,10 +13079,10 @@ function mirror(m,pl){
  else if(kk=='A')ring(x0,110);
  else if(kk=='G')gz(x0+d*160,80);
  else if(kk=='R'){for(let i=0;i<5;i++)later(i*.2,()=>gz(x0+d*(100+i*100),70))}
- else if(kk=='D')fx({k:'trail',x:x0,y:y0,d,t:.3,col,th,pl});
- else if(kk=='B')fx({k:'beam',x:x0,y:y0-34,d,t:.3,col,th});
- else if(kk=='F')fx({k:'aura',t:3.5,col,th,pl});
- else if(kk=='S')fx({k:'aura',t:8,col,th,pl});
+ else if(kk=='D')trail(.3);
+ else if(kk=='B'){if(useCV&&cv.RG[fr]&&cv.RG[fr].beam)GC(()=>cv.RG[fr].beam(fr,{k:'beam',x:x0,y:y0-34,d,t:.3,m:.3,col}));else fx({k:'beam',x:x0,y:y0-34,d,t:.3,col,th})}
+ else if(kk=='F'){if(!useCV)fx({k:'aura',t:3.5,col,th,pl})}
+ else if(kk=='S'){if(!useCV)fx({k:'aura',t:8,col,th,pl})}
  else plain()}
 
 function rx(ev){let m;try{m=JSON.parse(ev.data)}catch(e){return}
@@ -13102,9 +13112,14 @@ function drawMX(f){const a=f.t/f.m;X.globalAlpha=a;X.fillStyle=f.col;
  X.globalAlpha=1}
 function frame(){const now=performance.now(),dt=Math.min(.1,Math.max(0,(now-lastT)/1000));lastT=now;
  for(let i=SC.length-1;i>=0;i--)if(SC[i].t<=now){const q=SC.splice(i,1)[0];try{q.f()}catch(e){}}
- X.save();X.imageSmoothingEnabled=false;
- for(let i=PRM.length-1;i>=0;i--){const p=PRM[i];p.x+=p.vx*dt;if((p.life-=dt)<=0){PRM.splice(i,1);continue}drawPR(p)}
+ X.save();X.imageSmoothingEnabled=false;const sf0=S.fruit,sp0=P;
+ try{
+ for(let i=PRM.length-1;i>=0;i--){const p=PRM[i];p.x+=p.vx*dt;if((p.life-=dt)<=0){PRM.splice(i,1);continue}
+  if(p.cvf){P=p.gp;S.fruit=p.cvf;try{window.CVX.prj(p)}catch(e){drawPR(p)}finally{P=sp0;S.fruit=sf0}X.globalAlpha=1}
+  else{S.fruit=null;try{drawPR(p)}finally{S.fruit=sf0}}}
+ S.fruit=null;
  for(let i=MX.length-1;i>=0;i--){const f=MX[i];if((f.t-=dt)<=0){MX.splice(i,1);continue}drawMX(f)}
+ }finally{S.fruit=sf0;P=sp0}
  X.restore()}
 const _dSk=draw;
 draw=function(){const o=_dSk.apply(this,arguments);
