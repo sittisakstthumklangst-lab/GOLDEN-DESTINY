@@ -26,6 +26,7 @@ const userOf = req => { const m = /^Bearer (\w+)$/.exec(req.headers.authorizatio
 function cors(res) { res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,OPTIONS'); }
 const json = (res, code, o) => { cors(res); res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 function body(req, limit) { return new Promise((ok, no) => { let n = 0; const b = []; req.on('data', c => { n += c.length; if (n > limit) { no(new Error('big')); req.destroy(); } else b.push(c); }); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(b).toString() || '{}')); } catch (e) { no(e); } }); req.on('error', no); }); }
+const clientIp = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 const attempts = new Map();                                    // ip -> [count, resetAt]  (login brute-force limit)
 function limited(ip) { const now = Date.now(), a = attempts.get(ip); if (!a || a[1] < now) { attempts.set(ip, [1, now + 60000]); return false; } return ++a[0] > 20; }
 
@@ -33,8 +34,8 @@ async function api(req, res, url) {
   if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
   try {
     if (url === '/api/register' && req.method === 'POST') {
-      if (limited(req.socket.remoteAddress)) return json(res, 429, { error: 'ลองใหม่ภายหลัง' });
-      const { username, password } = await body(req, 2048);
+      if (limited(clientIp(req))) return json(res, 429, { error: 'ลองใหม่ภายหลัง' });
+      let { username, password } = await body(req, 2048); username = String(username || '').trim().toLowerCase();
       if (typeof username !== 'string' || !/^[a-z0-9_]{3,20}$/.test(username)) return json(res, 400, { error: 'ชื่อผู้ใช้ต้องเป็น a-z 0-9 _ ยาว 3-20 ตัว' });
       if (typeof password !== 'string' || password.length < 8 || password.length > 100) return json(res, 400, { error: 'รหัสผ่านต้องยาวอย่างน้อย 8 ตัว' });
       if (users[username]) return json(res, 409, { error: 'ชื่อผู้ใช้นี้ถูกใช้แล้ว' });
@@ -43,8 +44,8 @@ async function api(req, res, url) {
       return json(res, 200, { token: newToken(username), recoveryCode: rec });
     }
     if (url === '/api/login' && req.method === 'POST') {
-      if (limited(req.socket.remoteAddress)) return json(res, 429, { error: 'ลองใหม่ภายหลัง' });
-      const { username, password } = await body(req, 2048), u = users[username];
+      if (limited(clientIp(req))) return json(res, 429, { error: 'ลองใหม่ภายหลัง' });
+      let { username, password } = await body(req, 2048); username = String(username || '').trim().toLowerCase(); const u = users[username];
       if (!u || typeof password !== 'string' || !crypto.timingSafeEqual(Buffer.from(hashPw(password, u.salt)), Buffer.from(u.hash))) return json(res, 401, { error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
       return json(res, 200, { token: newToken(username) });
     }
@@ -60,7 +61,7 @@ async function api(req, res, url) {
       }
     }
     json(res, 404, { error: 'not found' });
-  } catch (e) { json(res, 400, { error: 'bad request' }); }
+  } catch (e) { console.error('api error', url, e && e.message); json(res, 400, { error: 'bad request' }); }
 }
 
 /* ---------------- static game page ---------------- */
