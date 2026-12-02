@@ -93,23 +93,33 @@ const toAll = (r, o, except, isl) => { for (const p of r.players.values()) if (p
 const pub = p => ({ pid: p.pid, name: p.name, isl: p.isl, lv: p.lv, look: p.look });
 function newCode() { for (;;) { let c = ''; for (let i = 0; i < 5; i++) c += ROOM_CHARS[crypto.randomInt(ROOM_CHARS.length)]; if (!rooms.has(c)) return c; } }
 
-/* the first player on an island is its "host" (runs enemy AI); everybody learns host + head-count of their own island */
+/* host of an island = the room creator while he is on that island, otherwise the oldest player there.
+   Every player learns host + head-count of the island he is on. */
+function hostOf(r, isl) {
+  const c = r.players.get(r.creator); if (c && c.isl === isl) return c;
+  return [...r.players.values()].filter(q => q.isl === isl).sort((a, b) => a.joined - b.joined)[0];
+}
 function announceHosts(r, only) {
-  const byIsl = new Map();
-  for (const p of r.players.values()) { if (!byIsl.has(p.isl)) byIsl.set(p.isl, []); byIsl.get(p.isl).push(p); }
-  for (const [isl, list] of byIsl) { if (only !== undefined && only !== isl) continue; list.sort((a, b) => a.joined - b.joined); const m = { t: 'host', isl, pid: list[0].pid, n: list.length }; list.forEach(p => send(p, m)); }
-  if (only !== undefined && !byIsl.has(only)) for (const k of [...r.hp.keys()]) if (k.startsWith(only + '|')) r.hp.delete(k);   // island emptied -> enemies reset
+  const isls = new Set([...r.players.values()].map(p => p.isl));
+  for (const isl of isls) {
+    if (only !== undefined && only !== isl) continue;
+    const list = [...r.players.values()].filter(p => p.isl === isl), h = hostOf(r, isl), m = { t: 'host', isl, pid: h.pid, n: list.length };
+    list.forEach(p => send(p, m));
+  }
+  for (const k of [...r.hp.keys()]) if (!isls.has(parseInt(k, 10))) r.hp.delete(k);   // island emptied -> its enemies reset
 }
 function leave(p, silent) {
   const r = p.room; if (!r) return; p.room = null;
   r.players.delete(p.pid); if (byRid.get(p.id) === p) byRid.delete(p.id);
   if (!silent) toAll(r, { t: 'leave', pid: p.pid, name: p.name });
-  if (!r.players.size) rooms.delete(r.code); else announceHosts(r, p.isl);
+  if (!r.players.size) { rooms.delete(r.code); return; }
+  if (r.creator === p.pid) r.creator = [...r.players.values()].sort((a, b) => a.joined - b.joined)[0].pid;   // host migration
+  announceHosts(r);
 }
 function enter(p, r) {
-  p.room = r; p.joined = Date.now() + (++pidSeq) / 1e6; r.players.set(p.pid, p);
+  p.room = r; p.joined = Date.now() + (++pidSeq) / 1e6; r.players.set(p.pid, p); if (!r.creator || !r.players.has(r.creator)) r.creator = p.pid;
   send(p, { t: 'joined', room: r.code, you: p.pid, players: [...r.players.values()].map(pub) });
-  toAll(r, { t: 'join', player: pub(p) }, p); announceHosts(r, p.isl);
+  toAll(r, { t: 'join', player: pub(p) }, p); announceHosts(r);
 }
 const fin = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 
@@ -155,19 +165,26 @@ function onMsg(p, m) {
     }
     case 'es': {
       const isl = fin(m.isl, 0, 999, 0) | 0; if (isl !== p.isl || !Array.isArray(m.rows)) return;
-      const host = [...r.players.values()].filter(q => q.isl === isl).sort((a, b) => a.joined - b.joined)[0]; if (host !== p) return;   // only the host's snapshots count
+      if (hostOf(r, isl) !== p) return;                                         // only the island host's snapshots count
       const rows = [];
       for (const w of m.rows.slice(0, 120)) {
         if (!Array.isArray(w)) continue; const key = txt(w[0], 40), mhp = fin(w[5], 1, 1e12, 1); if (!key) continue;
         let rec = r.hp.get(isl + '|' + key); if (!rec) { rec = [fin(w[4], 0, mhp, mhp), mhp]; r.hp.set(isl + '|' + key, rec); } rec[1] = mhp;
-        rows.push([key, fin(w[1], -1e6, 1e6, 0), fin(w[2], -1e6, 1e6, 0), w[3] < 0 ? -1 : 1, rec[0], mhp]);
+        const row = [key, fin(w[1], -1e6, 1e6, 0), fin(w[2], -1e6, 1e6, 0), w[3] < 0 ? -1 : 1, rec[0], mhp];
+        if (w[6] && typeof w[6] === 'object' && JSON.stringify(w[6]).length < 2500) row.push(w[6]);
+        rows.push(row);
       }
-      toAll(r, { t: 'es', isl, rows }, p, isl); return;
+      toAll(r, { t: 'es', isl, T: fin(m.T, 0, 1e9, 0), rows }, p, isl); return;
+    }
+    /* enemy-attack visuals created on the host (telegraphs, rings, slashes) */
+    case 'ef': {
+      const isl = fin(m.isl, 0, 999, 0) | 0; if (isl !== p.isl || !Array.isArray(m.list) || hostOf(r, isl) !== p) return;
+      const s = JSON.stringify(m); if (s.length > 6000) return; toAll(r, { t: 'ef', isl, list: m.list.slice(0, 40) }, p, isl); return;
     }
   }
 }
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
 wss.on('connection', ws => {
   const p = { ws, pid: 'p' + (++pidSeq).toString(36), room: null, name: 'Player', look: {}, isl: 0, lv: 0, id: null, alive: true, win: 0, cnt: 0, joined: 0 };
   ws.on('pong', () => { p.alive = true; });
