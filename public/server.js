@@ -1,7 +1,8 @@
 'use strict';
 /* Golden Destiny 2D - game server (accounts + cloud save + multiplayer rooms)
    Run:  npm install ws && node server.js        (PORT env var, default 8080)
-   Put the game file next to this script as index.html - the server serves it and tells it to use this server. */
+   Put the game file next to this script as index.html - the server serves it and tells it to use this server.
+   v112: also relays 'dgf' (Seiryu Stage 3 / 4 transformed-body sync). */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
@@ -111,7 +112,7 @@ function announceHosts(r, only) {
   for (const k of [...r.hp.keys()]) if (!isls.has(parseInt(k, 10))) r.hp.delete(k);   // island emptied -> its enemies reset
 }
 function leave(p, silent) {
-  const r = p.room; if (!r) return; p.room = null;
+  const r = p.room; if (!r) return; p.room = null; p.dgf = null;
   r.players.delete(p.pid); if (byRid.get(p.id) === p) byRid.delete(p.id);
   if (!silent) toAll(r, { t: 'leave', pid: p.pid, name: p.name });
   if (!r.players.size) { rooms.delete(r.code); return; }
@@ -122,6 +123,8 @@ function enter(p, r) {
   p.room = r; p.joined = Date.now() + (++pidSeq) / 1e6; r.players.set(p.pid, p); if (!r.creator || !r.players.has(r.creator)) r.creator = p.pid;
   send(p, { t: 'joined', room: r.code, you: p.pid, players: [...r.players.values()].map(pub) });
   toAll(r, { t: 'join', player: pub(p) }, p); announceHosts(r);
+  /* tell the newcomer who is currently transformed (Seiryu Stage 3 / 4), so he sees the dragons without waiting for the next heartbeat */
+  for (const q of r.players.values()) if (q !== p && q.dgf && q.dgf.f) send(p, { t: 'dgf', pid: q.pid, f: q.dgf.f, tf: q.dgf.tf, dc: q.dgf.dc });
 }
 const fin = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 
@@ -156,8 +159,15 @@ function onMsg(p, m) {
       toAll(r, { t: 'st', pid: p.pid, x: fin(m.x, -1e6, 1e6, 0), y: fin(m.y, -1e6, 1e6, 0), d: m.d < 0 ? -1 : 1, hp: fin(m.hp, 0, 1e12, 0), mhp: fin(m.mhp, 1, 1e12, 1), pose: txt(m.pose, 240), fly: m.fly ? 1 : 0, isl, lv }, p);
       if (moved) { announceHosts(r); } return;
     }
-    /* skill casts: relayed untouched (size-limited) with the sender's id */
-    case 's3': case 's4': case 'sk': { const s = JSON.stringify(m); if (s.length > 700) return; m.pid = p.pid; toAll(r, m, p, p.isl); return; }
+    /* skill casts: relayed untouched (size-limited) with the sender's id.
+       'sk' carries the fruit-form info (src / fm / ex) the other screens need to redraw transformed skills. */
+    case 's3': case 's4': case 'sk': { const s = JSON.stringify(m); if (s.length > 1200) return; m.pid = p.pid; toAll(r, m, p, p.isl); return; }
+    /* Seiryu Stage 3 (Full Dragon) / Stage 4 (Hybrid) body: rebuilt with fixed fields only, sent to the whole room
+       (not just the island) so a player who arrives on the island already knows who is transformed. */
+    case 'dgf': {
+      const f = (m.f | 0) === 3 || (m.f | 0) === 4 ? (m.f | 0) : 0, tf = (m.tf | 0) === 3 || (m.tf | 0) === 4 ? (m.tf | 0) : 0, dc = fin(m.dc, 0, 40, 0) | 0;
+      p.dgf = { f, tf, dc }; toAll(r, { t: 'dgf', pid: p.pid, f, tf, dc }, p); return;
+    }
     /* shared enemies: the server owns enemy HP */
     case 'ed': {
       const isl = fin(m.isl, 0, 999, 0) | 0, key = txt(m.key, 40); if (isl !== p.isl || !key) return;
@@ -188,7 +198,7 @@ function onMsg(p, m) {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
 wss.on('connection', ws => {
-  const p = { ws, pid: 'p' + (++pidSeq).toString(36), room: null, name: 'Player', look: {}, isl: 0, lv: 0, id: null, alive: true, win: 0, cnt: 0, joined: 0 };
+  const p = { ws, pid: 'p' + (++pidSeq).toString(36), room: null, name: 'Player', look: {}, isl: 0, lv: 0, id: null, alive: true, win: 0, cnt: 0, joined: 0, dgf: null };
   ws.on('pong', () => { p.alive = true; });
   ws.on('message', d => { let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object') { try { onMsg(p, m); } catch (e) { console.error(e); } } });
   ws.on('close', () => leave(p, false));
