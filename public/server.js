@@ -2,7 +2,7 @@
 /* Golden Destiny 2D - game server (accounts + cloud save + multiplayer rooms)
    Run:  npm install ws && node server.js        (PORT env var, default 8080)
    Put the game file next to this script as index.html - the server serves it and tells it to use this server.
-   v112: also relays 'dgf' (transformed-body sync: Seiryu Stage 1-4, Ox, Turtle, Phoenix). */
+   v113: also relays 'wfx' (weapon effects / M1 swings / boss syncs). v112: also relays 'dgf' (transformed-body sync: Seiryu Stage 1-4, Ox, Turtle, Phoenix). */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
@@ -162,6 +162,10 @@ function onMsg(p, m) {
     /* skill casts: relayed untouched (size-limited) with the sender's id.
        'sk' carries the fruit-form info (src / fm / ex) the other screens need to redraw transformed skills. */
     case 's3': case 's4': case 'sk': { const s = JSON.stringify(m); if (s.length > 1200) return; m.pid = p.pid; toAll(r, m, p, p.isl); return; }
+    /* weapon effects: M1 swings, weapon skills (Pumpkin / Ghost / Frankenstein ...), companion puppets and every host-driven boss sync
+       (Desert King, Magma Marine, Lava, Tyrant, Ice Admiral ...) travel as 'wfx'. Relayed to the sender's island with the sender's id;
+       each receiver re-checks island + name prefix itself. Size-limited. */
+    case 'wfx': { const s = JSON.stringify(m); if (s.length > 3000 || typeof m.nm !== 'string' || m.nm.length > 24) return; m.pid = p.pid; toAll(r, m, p, p.isl); return; }
     /* Seiryu Stage 3 (Full Dragon) / Stage 4 (Hybrid) body: rebuilt with fixed fields only, sent to the whole room
        (not just the island) so a player who arrives on the island already knows who is transformed. */
     case 'dgf': {
