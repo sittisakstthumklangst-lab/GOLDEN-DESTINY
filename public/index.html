@@ -27,6 +27,24 @@ body.touch #tb{display:block}
 
 @media(orientation:portrait){body.touch #rot{display:flex}}</style></head><body><div id="boot" style="position:fixed;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#ffd23c;font:16px monospace;padding:20px">Golden Destiny 2D<br><br>ถ้าเห็นหน้านี้ค้างอยู่ = ตัวเปิดไฟล์ไม่รัน JavaScript<br>กรุณาเปิดไฟล์นี้ด้วย Chrome / Safari / Edge โดยตรง<br>(If this stays: open the file in Chrome, Safari or Edge)</div>
 <div id="err" style="position:fixed;left:0;right:0;top:0;z-index:99;background:#400d;color:#fff;font:12px monospace;padding:8px;display:none;white-space:pre-wrap"></div>
+<script>
+/* ===== GDG: ghost context for rendering ANOTHER player's skill visuals with this game's own effect code =====
+   GDG.run(g,fn) runs fn with P / S.fruit swapped to the caster stand-in g={P,f}. GDG.wrap(fn) is for effect layers: while a ghost
+   is active, a scheduled/draw callback is returned bound to that ghost so it also runs as the caster later (outside a ghost it returns fn untouched). */
+window.GDG={cur:null,stk:[],hooks:[],n0:()=>0,
+ /* enter/exit: while a ghost is active the game code runs as the caster: P / S.fruit swapped, enemies are throw-away copies
+    (writes never reach the real ones) and hit / area / hurt do nothing, so a mirrored skill can never hurt, heal or push anything here */
+ enter(g){const s={cur:GDG.cur,P,f:S.fruit,E,shk,hit,area,hurt,JP,K,sfx,toast,toastT};GDG.stk.push(s);GDG.cur=g;P=g.P;S.fruit=g.f;
+  if(GDG._ce!==E||GDG._ct!==T){GDG._ce=E;GDG._ct=T;GDG._cl=E.map(e=>Object.create(e))}E=GDG._cl;   /* one set of copies per frame */
+  hit=GDG.n0;area=GDG.n0;hurt=GDG.n0;JP={};K={};sfx=GDG.n0;
+  s.Q=Q;const qp=Q.push;Q.push=function(o){if(o&&typeof o.f==='function')o.f=GDG.wrap(o.f);return qp.apply(this,arguments)};
+  GDG.hooks.forEach(k=>{try{k.enter&&k.enter(g)}catch(e){}})},
+ exit(){const g=GDG.cur;GDG.hooks.forEach(k=>{try{k.exit&&k.exit(g)}catch(e){}});const s=GDG.stk.pop();delete s.Q.push;GDG.cur=s.cur;P=s.P;S.fruit=s.f;E=s.E;shk=s.shk;hit=s.hit;area=s.area;hurt=s.hurt;JP=s.JP;K=s.K;sfx=s.sfx;toast=s.toast;toastT=s.toastT},   /* msg() only writes toast / toastT, so restoring them removes any message a ghost showed */
+ run(g,fn){GDG.enter(g);try{return fn()}finally{GDG.exit()}},
+ wrap(fn){const g=GDG.cur;if(!g||typeof fn!=='function'||fn._gw)return fn;const w=function(){GDG.enter(g);try{return fn.apply(this,arguments)}finally{GDG.exit()}};w._gw=1;return w}};
+window.GDS=window.GDS||{};   /* GDS[fruit]=()=>small state object the caster sends along with each cast (e.g. its form / stage) */
+window.GDV=window.GDV||{};   /* GDV[fruit]=(skillName,skill)=>spawn that fruit's newest skill visuals as the current ghost caster */
+</script>
 <script>addEventListener('error',function(e){var d=document.getElementById('err');if(d){d.style.display='block';d.textContent='ERROR: '+e.message+' (line '+e.lineno+')'}});</script><canvas id="c" width="960" height="540"></canvas><div id="tb"><div id="js"><div id="jk"></div></div><div class="g" id="ga"></div><div class="g" id="gs"></div><div class="g" id="gt"></div><div class="g" id="gc"></div></div><div id="rot">กรุณาหมุนจอเป็นแนวนอน<br>Please rotate to landscape</div>
 <script>
 /* ===== v98: NPC PIXEL-ART REMODEL (visual only) =====
@@ -1751,7 +1769,7 @@ const feather=(x,y,vx,vy,dm,pr,life,sc,ex)=>PE.push({k:'ft',x,y,vx,vy,dm,pr,life
 const tgtX=()=>{const d=P.dir,t=E.filter(e=>!e.dead&&(e.x-P.x)*d>0&&Math.abs(e.x-P.x)<600).sort((a,b)=>Math.abs(a.x-P.x)-Math.abs(b.x-P.x))[0];return t?t.x:P.x+d*260};
 const trail=(dm,sc)=>PE.push({k:'tr',dm,sc,t:0,acc:0,hm:new Map()});
 const phTgt=r=>{const d=P.dir;return E.filter(e=>!e.dead&&Math.abs(e.x-P.x)<(r||620)).sort((a,b)=>Math.abs(a.x-P.x)+((a.x-P.x)*d>0?0:400)-Math.abs(b.x-P.x)-((b.x-P.x)*d>0?0:400))[0]||null};
-const q27=(t,f)=>{const s=PH.st,id=PH.sid;Q.push({t,f:()=>{if(phOn()&&PH.st==s&&PH.sid==id)f()}})};
+const q27=(t,f)=>{const s=PH.st,id=PH.sid,gh=GDG.cur;Q.push({t,f:GDG.wrap(()=>{if(gh||(phOn()&&PH.st==s&&PH.sid==id))f()})})};
 function phLaunch(e,h,d){if(!e||e.dead)return;const l=PHL.find(o=>o.e===e);if(l){l.t=Math.min(l.t,d*.3);l.h=Math.max(l.h,h);l.d=d;return}PHL.push({e,y0:e.y,t:0,d,h})}
 const phBox=(x,y,w,h,dm,dir,push,lift)=>{const l=nearE(x,y,w,h);l.forEach(e=>{hit(e,dm,'b',dir);if(push)e.x=cl(e.x+dir*push,60,IW-60);if(lift)phLaunch(e,lift,.8)});return l.length};
 const phRing=(x,r,col,t)=>FX.push({k:'ring',x,r,t:t||.4,m:t||.4,col:col||'#38BDF8'});
@@ -1786,6 +1804,13 @@ function phSkill(n,sk){const st=PH.st,d=P.dir,dm=BASE_D()*sk[2]*(1+S.st.f*.04),c
  'Celestial Phoenix Flight':()=>phSeq(n,[.25,.0,.45,.2,.6],{su:()=>{phRing(P.x,120,'#FEF08A',.3);burst(P.x,P.y-30,'#FEF08A',16)},ca:()=>{PH.str={t:.45,sp:2300,y:G-70,w:190,h:300,dm,h2:new Set(),acc:0,tail:[],end:'cel'};P.inv=.7}})
  };(S_[n]||(()=>{}))()}
 const _c14=cast;cast=function(sk,i){if(!sk||!phOn()||!FRU.Phoenix.sk.includes(sk))return _c14(sk,i);const n=sk[0];if(P.cd[n]>0||P.stun>0||PH.busy>0)return;if(P.en<sk[4]){msg('Not enough Energy!');return}P.en-=sk[4];P.cd[n]=sk[3]*(dpOn('Awakened')?.9:1);phSkill(n,sk)};
+/* ---- other players' Phoenix casts: run the same skill table as the caster in an isolated ghost (own PH copy, no damage / heal / push here) ---- */
+GDV.Phoenix=(n,sk)=>{sk=sk||PHLIST.flat().find(x=>x[0]===n);if(sk)phSkill(n,sk)};GDS.Phoenix=()=>({st:PH.st});
+GDG.hooks.push((()=>{const stk=[];return{
+ enter(g){if(g.f!=='Phoenix'){stk.push(null);return}
+  const gp=g.ph||(g.ph=Object.assign({},PH,{f:0,busy:0,dive:null,str:0,circ:null,rise:null,mk:null,st:((g.ex&&g.ex.st)|0)%4,mt:0,tf:0,wx:0}));
+  stk.push([PE.length,Object.assign({},PH),PHV.heal]);Object.assign(PH,gp);PHV.heal=()=>{}},
+ exit(g){const s=stk.pop();if(!s)return;Object.assign(g.ph,PH);Object.assign(PH,s[1]);PHV.heal=s[2];for(let i=s[0];i<PE.length;i++){const e=PE[i];if(e&&!e.gh){e.gh=g;e.dm=0}}}}})());
 /* ---- M1: a separate 4-hit combo per form ---- */
 const _nm14=normal;normal=function(){if(!phOn())return _nm14();if(PH.mt>0||PH.busy>0)return;inN=1;const st=PH.st,d=P.dir,ci=PH.ci=(T-PH.last>.9)?0:PH.ci,dm=BASE_D()*(1+S.st.f*.04)*[1,1.4,1.9,2.6][st];PH.last=T;PH.mt=[.26,.28,.32,.38][st]+(ci==3?.15:0);P.ac=.2;
  const sl=(c)=>FX.push({k:'sl',x:P.x+d*40,d,t:.15,m:.15,col:c||'#38BDF8'}),bx=(w,h,m,push,lift)=>phBox(P.x+d*w/2,P.y-30,w,h,dm*m,d,push||0,lift||0);
@@ -1828,7 +1853,7 @@ function phTick(dt){const st=PH.st;if(PH.mt>0)PH.mt-=dt;if(PH.tf>0)PH.tf-=dt;if(
    if(s.mine&&(s.acc+=s.sp*dt)>90){s.acc=0;PE.push({k:'mn',x:P.x,t:0,fuse:.4,r:90,dm:s.dm*.4})}
    if(s.t<=0){PH.str=null;if(s.end=='wing')bB(P.x,180,s.dm*.6,90);else{bB(P.x,380,s.dm*1.6,170);phRing(P.x,300,'#FEF08A',.5);shk=14}}}
   if(PH.circ){const c=PH.circ;c.t+=dt;const a=Math.min(1,c.t/c.dur)*6.283;P.x=cl(c.x+Math.sin(a)*c.r,60,IW-60);P.y=Math.min(G,Math.max(70,c.y-(1-Math.cos(a))*c.r*.6));P.vy=0;P.fly=0;PH.fl=0;P.dir=Math.cos(a)>=0?1:-1;burst(P.x,P.y-20,'#38BDF8',1);if(c.t>=c.dur){PH.circ=null;c.end()}}}
- PE.forEach(f=>{f.t+=dt;const k=f.k;
+ PE.forEach(f=>{const _g=f.gh,_n=PE.length;if(_g)GDG.enter(_g);try{f.t+=dt;const k=f.k;
   if(k=='ft'){f.x+=f.vx*dt;f.y+=(f.vy||0)*dt;f.life-=dt;nearE(f.x,f.y,28*f.sc,14*f.sc).forEach(en=>{if(f.n<f.pr&&tryHit(f,en,9,1)){f.n++;hit(en,f.dm,'b',f.vx>=0?1:-1);burst(en.x,en.y-30,'#FEF08A',5)}});if(f.life<=0||f.n>=f.pr||f.y>G+10){f.dead=1;if(f.ex)phPop(f.x,Math.min(f.y,G-20),f.ex,f.dm*.6)}}
   else if(k=='wv'){const sp=f.sp||620;f.x+=f.d*sp*dt;nearE(f.x,f.y,f.w||90,f.h||110).forEach(en=>tryHit(f,en,9,1)&&hit(en,f.dm,'b',f.d));if(f.t>(f.life||.7)){f.dead=1;if(f.ex)bB(f.x,f.ex,f.dm*.6)}}
   else if(k=='bf'){f.x+=f.vx*dt;if(f.t>f.life||nearE(f.x,f.y,44,44).length){f.dead=1;bB(f.x,110,f.dm,40)}}
@@ -1840,7 +1865,7 @@ function phTick(dt){const st=PH.st;if(PH.mt>0)PH.mt-=dt;if(PH.tf>0)PH.tf-=dt;if(
   else if(k=='hf'){f.y-=40*dt;if(f.t>f.life)f.dead=1}
   else if(k=='ring'){f.r=Math.min(f.rm,f.r+f.rm*dt*3);E.forEach(e=>{if(!e.dead&&Math.abs(e.x-f.x)<f.r+14*e.sc&&tryHit(f,e,9,1)){hit(e,f.dm,'b',e.x>f.x?1:-1);if(f.push)e.x=cl(e.x+(e.x>f.x?1:-1)*f.push,60,IW-60)}});if(f.r>=f.rm&&f.t>.5){bB(f.x,f.rm,f.dm*.5);f.dead=1}}
   else if(k=='tr'){f.acc+=dt;while(f.acc>.08){f.acc-=.08;if(f.t<1)PE.push({k:'pz',x:P.x,dm:f.dm,sc:f.sc,t:0,hm:new Map()})}if(f.t>1.1)f.dead=1}
-  else if(k=='pz'){nearE(f.x,G-30,70*f.sc,70).forEach(en=>tryHit(f,en,.35,99)&&hit(en,f.dm,'b',1));if(f.t>1)f.dead=1}});PE=PE.filter(f=>!f.dead)}
+  else if(k=='pz'){nearE(f.x,G-30,70*f.sc,70).forEach(en=>tryHit(f,en,.35,99)&&hit(en,f.dm,'b',1));if(f.t>1)f.dead=1}}finally{if(_g){GDG.exit();for(let i=_n;i<PE.length;i++)if(PE[i]&&!PE[i].gh){PE[i].gh=_g;PE[i].dm=0}}}});PE=PE.filter(f=>!f.dead)}
 /* ---- Drawing: model draws below are the original calls (unchanged); everything else is new effects ---- */
 const _dr14=draw;draw=function(){_dr14();if(mode!='play')return;const fi=Math.floor(T*14)%6;
  PE.forEach(f=>{const k=f.k;
@@ -2163,21 +2188,26 @@ function bhSkill(n,sk){const d=P.dir,dm=BASE_D()*sk[2]*(1+S.st.f*.04);P.ac=.5;
 const _c15=cast;cast=function(sk,i){if(!sk||!bhOn()||!FRU['Black Hole'].sk.some(k=>k[0]==sk[0]))return _c15(sk,i);const n=sk[0];if(P.cd[n]>0||P.stun>0)return;if(P.en<sk[4]){msg('Not enough Energy!');return}
  if(n=='Void Step '&&bhLava(300)||n=='Dimensional Rift '&&bhLava(520)||n=='Void Emperor '&&bhLava(660))return msg('Unsafe destination (lava)');
  P.en-=sk[4];P.cd[n]=sk[3]*(dpOn('Awakened')?.9:1);bhSkill(n,sk)};
+/* ---- other players' Black Hole casts: same skill table, isolated ghost (own BH copy; the effects are tagged so the tick never hurts / pulls real enemies) ---- */
+GDV['Black Hole']=(n,sk)=>{sk=sk||BHN.flat().find(x=>x[0]===n);if(sk)bhSkill(n,sk)};GDS['Black Hole']=()=>({sg:BH.sg});
+GDG.hooks.push((()=>{const stk=[];return{
+ enter(g){if(g.f!=='Black Hole'){stk.push(null);return}stk.push([BE.length,Object.assign({},BH)])},
+ exit(g){const s=stk.pop();if(!s)return;Object.assign(BH,s[1]);for(let i=s[0];i<BE.length;i++){const e=BE[i];if(e&&!e.gh){e.gh=g;e.dm=0}}}}})());
 const _nm15=normal;normal=function(){if(!bhOn())return _nm15();if(BH.mt>0)return;inN=1;const st=bhS(),d=P.dir,ci=BH.ci=(T-BH.last>.9)?0:BH.ci,dm=BASE_D()*[1,1.5,2.1][st-1],w=[100,100,120,150][ci]+st*20;BH.last=T;BH.mt=[.26,.3,.34][st-1];P.ac=.2;
  nearE(P.x+d*w/2,P.y-30,w,64).forEach(e=>hit(e,dm*[.8,.8,1,1.1][ci],'b',d));
  if(ci==3){if(st==1)bP(P.x+d*70,110,dm*.9,40);else if(st==2){bP(P.x+d*90,170,dm*1.2,0);E.forEach(e=>{if(!e.dead&&!e.boss&&Math.abs(e.x-P.x-d*90)<170)e.stun=Math.max(e.stun,.8)})}else{pullE(P.x+d*120,260,900,.25);bP(P.x+d*120,240,dm*1.4,-80)}}
  BH.ci=(ci+1)%4;inN=0};
 const _up15=upd;upd=function(dt){_up15(dt);bhTick(dt)};
 function bhTick(dt){if(BH.mt>0)BH.mt-=dt;if(BH.tf>0)BH.tf-=dt;
- if(!bhOn()){if(BH.sg){BH.sg=0;FRU['Black Hole'].sk.length=0;FRU['Black Hole'].sk.push(...BHN[0])}return}
+ if(!bhOn()&&!BE.some(f=>f.gh)){if(BH.sg){BH.sg=0;FRU['Black Hole'].sk.length=0;FRU['Black Hole'].sk.push(...BHN[0])}return}
  if(T-BH.lg>6)BH.f=Math.max(0,BH.f-(BH.sg==3?4:2)*dt);bhStage();const st=BH.sg;
  if(st==3)P.fly=Math.max(P.fly,.3);if(st==3&&rnd()<dt*.8)FX.push({k:'ring',x:P.x,r:120,t:.5,m:.5,col:'#7C3AED'});
  E.forEach(e=>{if(e.dead||!st)return;const dx=P.x-e.x,ad=Math.abs(dx);if(ad<80+st*50){if(e.px!=null)e.x=e.px+(e.x-e.px)*(.8-st*.08);if(!e.boss&&ad>40)e.x+=Math.sign(dx)*(10+st*10)*dt}});
- BE.forEach(f=>{f.t+=dt;
+ BE.forEach(f=>{const _g=f.gh,_n=BE.length;if(_g)GDG.enter(_g);try{f.t+=dt;
   if(f.k=='hole'){pullE(f.x,f.r,f.pull,dt);f.tk+=dt;if(f.tk>.3){f.tk=0;E.forEach(e=>{if(!e.dead&&Math.abs(e.x-f.x)<f.r*.35+14*e.sc)hit(e,f.dm*.2,'b',1)})}if(f.t>=f.dur){if(f.bm)bP(f.x,f.bm,f.dm,0);f.dead=1}}
   else if(f.k=='tor'){if(f.fl)f.x=P.x;else f.x=cl(f.x+f.v*dt,60,IW-60);pullE(f.x,f.r*1.4,f.pull,dt);f.tk+=dt;if(f.tk>.3){f.tk=0;nearE(f.x,G-80,f.r*2,160).forEach(e=>hit(e,f.dm,'b',1))}if(f.t>=f.dur)f.dead=1}
   else if(f.k=='sing'){if(f.t<f.pre){pullE(f.x,f.pr,f.pull,dt);if(f.ult){shk=Math.max(shk,3);if(rnd()<.4)burst(f.x+(rnd()-.5)*700,G-rnd()*220,'#8b7fb0',1)}}else if(!f.done){f.done=1;if(f.bm)bP(f.x,f.bm,f.dm,0);if(f.sl)E.forEach(e=>{if(!e.dead&&!e.boss&&Math.abs(e.x-f.x)<f.bm)e.stun=Math.max(e.stun,1)});if(f.ult){shk=16;burst(f.x,G-60,'#F5F3FF',30)}f.dead=1}}
-  else if(f.k=='sph'){f.x+=f.d*520*dt;nearE(f.x,f.y,30,30).forEach(e=>{if(!f.dead&&tryHit(f,e,9,1)){hit(e,f.dm,'b',f.d);hole(f.x,160,1,260,0,f.dm*.4);f.dead=1}});if(f.t>1.1){hole(f.x,150,.8,240,0,f.dm*.3);f.dead=1}}});
+  else if(f.k=='sph'){f.x+=f.d*520*dt;nearE(f.x,f.y,30,30).forEach(e=>{if(!f.dead&&tryHit(f,e,9,1)){hit(e,f.dm,'b',f.d);hole(f.x,160,1,260,0,f.dm*.4);f.dead=1}});if(f.t>1.1){hole(f.x,150,.8,240,0,f.dm*.3);f.dead=1}}}finally{if(_g){GDG.exit();for(let i=_n;i<BE.length;i++)if(BE[i]&&!BE[i].gh){BE[i].gh=_g;BE[i].dm=0}}}});
  E.forEach(e=>{e.px=e.x});BE=BE.filter(f=>!f.dead)}
 const _dr15=draw;draw=function(){_dr15();if(mode!='play')return;const fi=Math.floor(T*12)%6;
  BE.forEach(f=>{if(f.k=='hole'){dfr(BSH.hole,fi,f.x,G-60,f.r*2/64,0,.9);if(HBD){X.strokeStyle='#0f0';X.beginPath();X.arc(f.x-cx,G-60,f.r,0,7);X.stroke()}}
@@ -6192,7 +6222,7 @@ const _dr=draw;draw=function(){_dr();if(mode!='play'||!S||!P)return;X.save();
 (function(){
 const N='Weapon',CW=['#ffd23c','#ff7a1a','#ff3a1a','#ffe9a0'];
 FRU[N]={r:2,w:10,ps:'Infinite Arsenal',sk:[['Weapon Shift','P',.38,4,14,'#bbc','',12],['Missile Barrage','P',.9,9,28,'#f93','',6],['Cannon Blast','P',3.6,12,32,'#fc6','k',1],['Battle Tank','A',1.1,22,55,'#7a6','',16],['Rocket Flight','F',2,10,20,'#f84','k',1]]};
-const AR={c:0,ct:0,wk:'',wt:0,fl:0,sp:0,bs:0},BF={t:0,cd:0};
+let AR={c:0,ct:0,wk:'',wt:0,fl:0,sp:0,bs:0},BF={t:0,cd:0};
 let TK={t:0,n:0,a:0,c:0,dm:0},RF={t:0,dash:0,air:0,dm:0,hit:new Set()},MG=null,Q4=[],PJ=[],PA=[],RG2=[];
 const on=()=>!!S&&S.fruit==N,act=()=>on()&&!!P&&!!P.fm,rn=(a,b)=>a+rnd()*(b-a),dir=()=>P.dir||1,bf=()=>BF.t>0;
 const dmS=m=>BASE_D()*m*(1+S.st.f*.04)*(bf()?1.25:1),dmM=()=>BASE_D()*(1+S.st.m*.04)*1.1*(bf()?1.25:1);
@@ -6241,12 +6271,19 @@ const SK={
    fire(x,y,16,320);smoke(x,y,10,1.4);sparks(x,y,12,400);sp('o',x,y,0,0,.12,26,'#fff3c0');ring(x,y,60,.3,'#ffd080');P.x=cl(P.x-d*26,20,IW-20);shk=Math.max(shk,9);sfx(60,.35,'sawtooth',.07)})},
  'Battle Tank':sk=>{TK={t:8,n:.3,a:dir()>0?0:Math.PI,c:0,dm:dmS(sk[2])};P.pose='raise';P.ac=.4;smoke(P.x,P.y-20,10,1);ring(P.x,G-8,90,.4,'#9a8');msg('Battle Tank! Turret fires in all directions for 8s, every 3rd shot is Explosive Shelling')},
  'Rocket Flight':sk=>{P.pose='dash';P.ac=.4;RF={t:3.2,dash:.35,air:1,dm:dmS(sk[2]),hit:new Set()};P.fly=Math.max(P.fly,.2);P.inv=Math.max(P.inv,.35);fire(P.x,P.y,10,260);smoke(P.x,P.y,6,1);sfx(90,.4,'sawtooth',.06);msg('Rocket Flight! W/S = up/down')}};
+/* ---- other players' Weapon Fruit casts: each ghost caster owns a full copy of this layer's state (guns, tank, rocket, shots, sparks);
+   it is swapped in while that copy updates / draws, so nothing of it touches the local player ---- */
+const wfNew=()=>({AR:{c:0,ct:0,wk:'',wt:0,fl:0,sp:0,bs:0},BF:{t:0,cd:0},TK:{t:0,n:0,a:0,c:0,dm:0},RF:{t:0,dash:0,air:0,dm:0,hit:new Set()},MG:null,Q4:[],PJ:[],PA:[],RG2:[]}),
+ wfGet=()=>({AR,BF,TK,RF,MG,Q4,PJ,PA,RG2}),wfSet=o=>{AR=o.AR;BF=o.BF;TK=o.TK;RF=o.RF;MG=o.MG;Q4=o.Q4;PJ=o.PJ;PA=o.PA;RG2=o.RG2},
+ WFG=new Set(),wfIn=(g,fn)=>{const keep=wfGet();wfSet(g.wf);try{return fn()}finally{g.wf=wfGet();wfSet(keep)}},
+ wfIdle=g=>{const o=g.wf;return !(o.TK.t>0||o.RF.t>0||o.MG||o.PJ.length||o.Q4.length||o.PA.length||o.RG2.length)};
+GDV[N]=(n,sk)=>{const g=GDG.cur;sk=sk||FRU[N].sk.find(x=>x[0]===n);if(!g||!sk||!SK[n])return;g.wf=g.wf||wfNew();g.wfT=T;WFG.add(g);wfIn(g,()=>SK[n](sk))};
 const _c=cast;cast=function(sk,i){if(sk&&act()&&FRU[N].sk.includes(sk)){if(P.cd[sk[0]]>0||P.stun>0)return;if(P.en<sk[4]){msg('Not enough Energy!');return}
  P.en-=sk[4];P.cd[sk[0]]=sk[3];P.ac=.3;sfx(300+i*80,.2,'triangle',.06);SK[sk[0]](sk);return}return _c.call(this,sk,i)};
 const _n=normal;normal=function(){if(act())m1();else _n()};
 const _hu=hurt;hurt=function(d,b,t){if(on()&&TK.t>0)d*=.6;return _hu.call(this,d,b,t)};
 /* ---- update ---- */
-const _up=upd;upd=function(dt){_up(dt);if(mode!='play'||!S||!P)return;
+const wfTick=function(dt){
  const a=Q4;Q4=[];a.forEach(q=>{q.t-=dt;if(q.t<=0)q.f();else Q4.push(q)});
  PA.forEach(p=>{p.l-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.k=='d'||p.k=='c')p.vy+=800*dt;else if(p.k=='f')p.vy-=40*dt;else if(p.k=='s')p.vx*=.98;if(p.k=='c'&&p.y>=G-2){p.y=G-2;p.vy*=-.3;p.vx*=.6}});PA=PA.filter(p=>p.l>0);
  RG2.forEach(r=>r.l-=dt);RG2=RG2.filter(r=>r.l>0);
@@ -6293,6 +6330,7 @@ const _up=upd;upd=function(dt){_up(dt);if(mode!='play'||!S||!P)return;
  /* G: Ultimate Arsenal */
  if(bf()){for(const k in P.cd)P.cd[k]=Math.max(0,P.cd[k]-dt*.3);if((AR.bs-=dt)<=0){AR.bs=.09;sp('d',P.x+rn(-20,20),P.y-rn(0,70),rn(-60,60),rn(-120,-20),.4,2,'#ffd23c')}}
  if(act()&&JP.KeyG){if(BF.cd>0)msg('Ultimate Arsenal cooldown: '+Math.ceil(BF.cd)+'s');else if(P.en<30)msg('Not enough Energy!');else{P.en-=30;BF.t=10;BF.cd=45;msg('ULTIMATE ARSENAL! Damage +25%, Explosion +30%, Projectile Speed +25%, Reload +30%, more missiles, faster M1');ring(P.x,P.y-30,150,.6,'#ffd23c');sparks(P.x,P.y-40,30,420);smoke(P.x,P.y-20,8,1);shk=8}}};
+const _up=upd;upd=function(dt){_up(dt);if(mode!='play'||!S||!P)return;wfTick(dt);WFG.forEach(g=>{GDG.run(g,()=>wfIn(g,()=>wfTick(dt)));if(T-g.wfT>.4&&wfIdle(g))WFG.delete(g)})};
 /* ---- visuals ---- */
 const gun=(k,hx,hy,d,fl)=>{X.save();X.translate(hx,hy);X.scale(d,1);const R=(c,x,y,w,h)=>{X.fillStyle=c;X.fillRect(x,y,w,h)};let ex=28;
  if(k=='mg'){R('#2b2e33',-4,-6,22,12);R('#6b7078',18,-4,10,3);R('#6b7078',18,0,10,3);R('#6b7078',18,4,10,2);R('#c9a227',4,-9,8,3)}
@@ -6303,7 +6341,7 @@ const gun=(k,hx,hy,d,fl)=>{X.save();X.translate(hx,hy);X.scale(d,1);const R=(c,x
  else if(k=='cn'){ex=50;R('#3a3d44',-6,-9,26,18);R('#555a63',20,-7,26,14);R('#222',44,-9,6,18)}
  if(fl>0){X.fillStyle='#ffe9a0';X.beginPath();for(let i=0;i<8;i++){const r=i%2?6:15,an=i/8*6.283;X.lineTo(ex+Math.cos(an)*r,Math.sin(an)*r)}X.closePath();X.fill();X.fillStyle='#ff9a2a';X.fillRect(ex-2,-2,8,4)}
  X.restore()};
-const _dr=draw;draw=function(){_dr();if(mode!='play'||!S||!P)return;X.save();
+const wfDraw=function(){X.save();
  PJ.forEach(p=>{const sx=p.x-cx;if(sx<-80||sx>W+80)return;X.globalAlpha=1;X.save();X.translate(sx,p.y);X.rotate(Math.atan2(p.vy,p.vx));
   if(p.t=='b'){X.fillStyle='#ffe9a0';X.fillRect(-14,-1.5,16,3);X.fillStyle='#fff';X.fillRect(-4,-1,6,2)}
   else if(p.t=='p'){X.fillStyle='#7fe8ff55';X.fillRect(-40,-3,44,6);X.fillStyle='#bff6ff';X.fillRect(-26,-2,30,4);X.fillStyle='#fff';X.fillRect(-6,-1.5,12,3)}
@@ -6330,9 +6368,10 @@ const _dr=draw;draw=function(){_dr();if(mode!='play'||!S||!P)return;X.save();
   else if(AR.wt>0&&AR.wk)gun(AR.wk,sx+d*20,P.y-40,d,AR.fl);
   if(bf()){X.globalAlpha=.25+.1*Math.sin(T*10);X.fillStyle='#ffb040';X.fillRect(sx-16,P.y-68,32,68);X.globalAlpha=.6;X.fillStyle='#ffd23c';X.fillRect(sx-16,P.y-68,3,68);X.fillRect(sx+13,P.y-68,3,68);X.globalAlpha=1;
    for(let i=0;i<4;i++){const an=T*5+i*1.57;X.fillStyle='#ffe9a0';X.fillRect(sx+Math.cos(an)*28-2,P.y-34+Math.sin(an)*10-2,5,5)}}
-  X.globalAlpha=1;if(act()){tx(bf()?'Ultimate Arsenal '+Math.ceil(BF.t)+'s':BF.cd>0?'[G] Ultimate Arsenal cd '+Math.ceil(BF.cd)+'s':'[G] Ultimate Arsenal (30 EN)',14,182,bf()?'#ffd23c':'#bbc',11);
+  X.globalAlpha=1;if(act()&&!GDG.cur){tx(bf()?'Ultimate Arsenal '+Math.ceil(BF.t)+'s':BF.cd>0?'[G] Ultimate Arsenal cd '+Math.ceil(BF.cd)+'s':'[G] Ultimate Arsenal (30 EN)',14,182,bf()?'#ffd23c':'#bbc',11);
    if(TK.t>0)tx('Battle Tank '+Math.ceil(TK.t)+'s',14,198,'#9fbf7a',11)}}
  X.restore()};
+const _dr=draw;draw=function(){_dr();if(mode!='play'||!S||!P)return;wfDraw();WFG.forEach(g=>GDG.run(g,()=>wfIn(g,wfDraw)))};
 window.__ARS={PJ:()=>PJ,shot,sp,smoke,fire,sparks,ring,last:()=>PJ[PJ.length-1]};
 })();
 /* ===== VFX UPGRADE v58 - Diamond / Ton / Rust skill effects (visual layer only: no damage, cooldown or gameplay changes).
@@ -6344,7 +6383,7 @@ const DC=['#ffffff','#dff4ff','#9fd8ff','#5aa8ff','#c9a8ff','#8ef0ff'],RC=['#8b4
 let PV=[],RV=[],AI=[],DR=[],SPK=[],CK=[],RY=[],QV=[],RW=[],FD2=[],SL=[],GP=[],FLS={t:0,c:'#fff'};
 let dgU=0,tfU=0,gFl=0,RB=null,bU={Diamond:0,Rust:0},px=0,aiT=0,amb=0;
 const mc={Diamond:{c:0,t:-9},Rust:{c:0,t:-9}};
-const fx=(t,f)=>QV.push({t,f});
+const fx=(t,f)=>QV.push({t,f:GDG.wrap(f)});
 const pv=o=>{if(PV.length<560){o.m=o.l;PV.push(o)}};
 const shards=(x,y,n,s,cols)=>{for(let i=0;i<n;i++){const a=rnd()*6.283,v=rn(.3,1)*s;pv({k:'sh',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-s*.35,g:520,l:rn(.6,1.1),z:rn(5,11),c:pk(cols||DC),r:rnd()*6,vr:rn(-9,9)})}};
 const spark=(x,y,n,s,cols)=>{for(let i=0;i<n;i++){const a=rnd()*6.283,v=rn(.1,1)*s;pv({k:'sp',x:x+rn(-4,4),y:y+rn(-4,4),vx:Math.cos(a)*v,vy:Math.sin(a)*v-10,g:0,l:rn(.4,.9),z:rn(4,10),c:pk(cols||DC),r:rnd()*3})}};
@@ -6396,6 +6435,8 @@ const FR={
 const _c=cast;cast=function(sk,i){const f=S&&S.fruit,was=sk&&P.cd[sk[0]]>0;_c.call(this,sk,i);
  if(sk&&!was&&P.cd[sk[0]]>0&&P.fm&&FR[f]&&FRU[f]&&FRU[f].sk.includes(sk)&&FR[f][sk[0]])FR[f][sk[0]](sk)};
 const _n=normal;normal=function(){_n.call(this);const f=S&&S.fruit;if(P&&P.fm&&FR[f]&&FR[f].m1)FR[f].m1()};
+Object.keys(FR).forEach(f=>{GDV[f]=(n,sk)=>{if(FR[f]&&FR[f][n])FR[f][n](sk)}});   /* other players' casts */
+window.GD58=()=>({PV:PV.length,RV:RV.length,AI:AI.length,DR:DR.length,SPK:SPK.length,CK:CK.length,GP:GP.length,QV:QV.length,keys:Object.keys(FR.Ton||{}).join('|')});
 const _a=area;area=function(x,r){if(S&&S.fruit=='Ton'&&P&&P.fm)tonHit(x,Math.min(260,r));return _a.apply(this,arguments)};
 const _gz=gz;gz=function(x,r){if(S&&S.fruit=='Ton'&&P&&P.fm)DR.push({x,w:Math.max(46,r*.9),l:.45,m:.45});return _gz.apply(this,arguments)};
 const _tx=txt;txt=function(x,y,s){_tx.apply(this,arguments);
@@ -13011,17 +13052,17 @@ const _sw=WebSocket.prototype.send;                       /* count the exact cop
 WebSocket.prototype.send=function(d){try{if(typeof d==='string'&&(d.startsWith('{"t":"s3"')||d.startsWith('{"t":"s4"')))spec++}catch(e){}return _sw.apply(this,arguments)};
 const _cSk=cast;
 cast=function(sk,i){
- const n=sk&&sk[0],o=n!=null?P.cd[n]:0,s0=spec,q0=Q.length,p0=PR.length,f0=FX.length;
+ const n=sk&&sk[0],o=n!=null?P.cd[n]:0,e0=P.en,s0=spec,q0=Q.length,p0=PR.length,f0=FX.length;
  const r=_cSk.apply(this,arguments);
  try{
-  if(!sk||!(P.cd[n]>0&&P.cd[n]!==o))return r;
+  if(!sk||!((P.cd[n]>0&&P.cd[n]!==o)||P.en<e0))return r;
   lastCast=performance.now();
   const w=wsOk();if(!w||spec!==s0)return r;
   w.send(JSON.stringify({t:'sk',id:(MP.you||'p')+'.'+(++seq)+'.'+Date.now().toString(36),
    n:String(n).slice(0,40),c:colOk(sk[5]),k:String(sk[1]||'').slice(0,2),m:+(+sk[2]||1).toFixed(2),
    st:String(sk[6]||'').slice(0,8),cnt:(+sk[7]||0)|0,th:thOk(typeof CT==='string'?CT:'wind'),
    bs:(Q.length>q0||PR.length>p0||FX.length>f0)?1:0,
-   src:String((P.fm&&S.fruit)?S.fruit:S.wp).slice(0,32),fm:(P.fm&&S.fruit)?1:0,
+   src:String((P.fm&&S.fruit)?S.fruit:S.wp).slice(0,32),fm:(P.fm&&S.fruit)?1:0,ex:(P.fm&&S.fruit&&window.GDS&&GDS[S.fruit]&&GDS[S.fruit]())||0,
    x:Math.round(P.x),y:Math.round(P.y),d:P.dir<0?-1:1,sd:(Math.random()*1e6)|0,at:Date.now()}))
  }catch(e){if(!warn++)console.warn('SkillSync send',e)}
  return r};
@@ -13031,7 +13072,7 @@ const later=(s,f)=>{if(SC.length<80)SC.push({t:performance.now()+s*1000,f})};
 const fx=o=>{if(MX.length>=90)MX.shift();o.m=o.t;MX.push(o);return o};
 /* the caster stand-in the VFX engine reads as 'P': position / facing / flight follow the remote avatar live */
 function gpOf(pl,x0,y0){const own={cd:{},pose:null,ac:0,en:1e9,stun:0,hp:100,mhp:100,vx:0,vy:0,inv:0},real=P;
- return new Proxy(own,{get:(t,k)=>k==='x'?(pl.seen?pl.x:x0):k==='y'?(pl.seen?pl.y:y0):k==='dir'?(pl.d<0?-1:1):k==='fm'?1:k==='fly'?(pl.fly?1:0):(k in t?t[k]:real[k])})}
+ return new Proxy(own,{get:(t,k)=>k==='x'?(pl.seen?pl.x:x0):k==='y'?(pl.seen?pl.y:y0):k==='dir'?(pl.d<0?-1:1):k==='fm'?1:k==='fly'?(pl.fly?1:0):k==='gr'?(((pl.seen?pl.y:y0)>=G-4)?1:0):(k in t?t[k]:real[k])})}
 function mirror(m,pl){
  const nm=m.n,d=m.d<0?-1:1,col=colOk(m.c),th=thOk(m.th),st=String(m.st||'').slice(0,8),kk=String(m.k||''),
   x0=num(m.x,pl.x),y0=num(m.y,pl.y),cnt=num(m.cnt,1)|0,ax=x0+d*150;
@@ -13040,7 +13081,8 @@ function mirror(m,pl){
  /* fruit skills: the newest pixel-art VFX engine (CVX v45-v50) draws them, run as the caster (P / S.fruit swapped while it draws) */
  const fr=String(m.src||'').slice(0,32),cv=window.CVX,
   useCV=!!(m.fm&&cv&&cv.CF&&cv.CF.includes(fr)&&typeof FRU!=='undefined'&&FRU[fr]),
-  GP=useCV?gpOf(pl,x0,y0):null,gh=useCV?{P:GP,f:fr}:null,
+  gv=(m.fm&&window.GDV&&window.GDV[fr]&&typeof FRU!=='undefined'&&FRU[fr])?window.GDV[fr]:null,
+  GP=(useCV||gv)?gpOf(pl,x0,y0):null,gh=(useCV||gv)?{P:GP,f:fr,ex:(m.ex&&typeof m.ex==='object')?m.ex:{}}:null,
   GC=fn=>{const sp=P,sf=S.fruit,ss=shk;P=GP;S.fruit=fr;try{cv.ghost(gh,fn)}catch(e){if(!warn++)console.warn('SkillSync CVX',e)}finally{P=sp;S.fruit=sf;shk=ss}};
  const ring=(x,r,t)=>useCV?GC(()=>cv.imp(fr,x,r)):fx({k:'ring',x,r,t:t||.4,col,th}),
   sl=()=>useCV?GC(()=>cv.sl(fr,{k:'sl',x:PX()+d*40,y:PY(),d,t:.15,m:.15,col})):fx({k:'sl',x:PX()+d*40,y:PY(),d,t:.15,col}),
@@ -13071,6 +13113,7 @@ function mirror(m,pl){
   else if(c==18){ring(PX(),200);later(.2,()=>ring(PX(),120))}
   else if(c==20){ring(PX(),80,.6);later(.6,()=>{[k.s,k.s2].forEach(q=>q&&q!=20&&run(q,{n:q==13?8:0}))})}};
  const plain=()=>{burst(x0+d*30,y0-34,col,14);burst(x0+d*30,y0-34,'#fff',5);fx({k:'ring',x:x0+d*30,r:70,t:.3,col,th:''});txt(x0,y0-96,nm.slice(0,24),col)};
+ if(gv&&!useCV){const sk=FRU[fr].sk.find(q=>q[0]===nm);try{GDG.run(gh,()=>gv(nm,sk))}catch(e){if(!warn++)console.warn('SkillSync GDV',e)}return}   /* fruits with their own newest visual table */
  if(useCV)GC(()=>cv.cs(fr,nm));                       /* the special per-skill effects the caster's cast hook adds */
  if(!m.bs)return plain();
  const at=AT[nm];
