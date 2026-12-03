@@ -2,7 +2,7 @@
 /* Golden Destiny 2D - game server (accounts + cloud save + multiplayer rooms)
    Run:  npm install ws && node server.js        (PORT env var, default 8080)
    Put the game file next to this script as index.html - the server serves it and tells it to use this server.
-   v112: also relays 'dgf' (Seiryu Stage 3 / 4 transformed-body sync). */
+   v112: also relays 'dgf' (transformed-body sync: Seiryu Stage 1-4, Ox, Turtle, Phoenix). */
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
@@ -124,7 +124,7 @@ function enter(p, r) {
   send(p, { t: 'joined', room: r.code, you: p.pid, players: [...r.players.values()].map(pub) });
   toAll(r, { t: 'join', player: pub(p) }, p); announceHosts(r);
   /* tell the newcomer who is currently transformed (Seiryu Stage 3 / 4), so he sees the dragons without waiting for the next heartbeat */
-  for (const q of r.players.values()) if (q !== p && q.dgf && q.dgf.f) send(p, { t: 'dgf', pid: q.pid, f: q.dgf.f, tf: q.dgf.tf, dc: q.dgf.dc });
+  for (const q of r.players.values()) if (q !== p && q.dgf && (q.dgf.f || q.dgf.ff)) { const o = { t: 'dgf', pid: q.pid, f: q.dgf.f, tf: q.dgf.tf, dc: q.dgf.dc }; if (q.dgf.ff) o.ff = q.dgf.ff; send(p, o); }
 }
 const fin = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 
@@ -165,8 +165,9 @@ function onMsg(p, m) {
     /* Seiryu Stage 3 (Full Dragon) / Stage 4 (Hybrid) body: rebuilt with fixed fields only, sent to the whole room
        (not just the island) so a player who arrives on the island already knows who is transformed. */
     case 'dgf': {
-      const f = (m.f | 0) === 3 || (m.f | 0) === 4 ? (m.f | 0) : 0, tf = (m.tf | 0) === 3 || (m.tf | 0) === 4 ? (m.tf | 0) : 0, dc = fin(m.dc, 0, 40, 0) | 0;
-      p.dgf = { f, tf, dc }; toAll(r, { t: 'dgf', pid: p.pid, f, tf, dc }, p); return;
+      const f = Math.max(0, Math.min(4, m.f | 0)), tf = (m.tf | 0) === 3 || (m.tf | 0) === 4 ? (m.tf | 0) : 0, dc = fin(m.dc, 0, 40, 0) | 0;
+      const ff = m.ff && typeof m.ff === 'object' && /^(Ox|Turtle|Phoenix)$/.test(String(m.ff.k)) ? { k: String(m.ff.k), s: Math.max(0, Math.min(3, m.ff.s | 0)) } : null;
+      p.dgf = { f, tf, dc, ff }; const o = { t: 'dgf', pid: p.pid, f, tf, dc }; if (ff) o.ff = ff; toAll(r, o, p); return;
     }
     /* shared enemies: the server owns enemy HP */
     case 'ed': {
